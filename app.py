@@ -41,3 +41,63 @@ def predict(request: DeliveryRequest):
         "unit": "minutes",
         "model_version": 1
     }
+
+
+# Monitoring and instrumentation
+
+import time
+from fastapi import Request, Response
+from prometheus_client import (
+    Counter,
+    Histogram,
+    generate_latest,
+    CONTENT_TYPE_LATEST,
+)
+
+REQUEST_COUNT = Counter(
+    "http_requests_total",
+    "Total HTTP requests",
+    ["endpoint", "status"],
+)
+
+REQUEST_LATENCY = Histogram(
+    "http_request_duration_seconds",
+    "HTTP request duration in seconds",
+    ["endpoint"],
+)
+
+
+@app.middleware("http")
+async def monitor_requests(request: Request, call_next):
+    endpoint = request.url.path
+
+    if endpoint not in ("/health", "/predict"):
+        return await call_next(request)
+
+    start = time.perf_counter()
+    status = 500
+
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+
+    finally:
+        duration = time.perf_counter() - start
+
+        REQUEST_COUNT.labels(
+            endpoint=endpoint,
+            status=str(status),
+        ).inc()
+
+        REQUEST_LATENCY.labels(
+            endpoint=endpoint,
+        ).observe(duration)
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(
+        content=generate_latest(),
+        media_type=CONTENT_TYPE_LATEST,
+    )
