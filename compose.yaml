@@ -1,0 +1,22 @@
+services:
+
+  api:
+    image: mini-mlops-delivery:1.0
+    ports:
+      - "127.0.0.1:8004:8000"
+
+  mlflow:
+    image: mini-mlops-delivery:1.0
+    command:
+      - mlflow
+      - server
+      - --backend-store-uri
+      - sqlite:///mlflow.db
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --allowed-hosts
+      - "localhost:*,127.0.0.1:*"
+    ports:
+      - "127.0.0.1:5004:5000"
